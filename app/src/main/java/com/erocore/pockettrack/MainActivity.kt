@@ -187,6 +187,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
 @Composable fun PocketTrack(ctx: Context) {
     val prefs=ctx.getSharedPreferences("pt",0)
     var transactions by remember { mutableStateOf(readTx(ctx)) }
+    LaunchedEffect(Unit) { val updated = applyRecurringTransactions(ctx, transactions); if (updated.size != transactions.size) { transactions = updated; writeTx(ctx, updated) } }
     var tab by remember { mutableIntStateOf(0) }
     var page by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -330,7 +331,11 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
         Triple("Financial calendar", "", Icons.Default.CalendarMonth),
         Triple("Currency & exports", "", Icons.Default.FileDownload),
         Triple("Bill reminders", "", Icons.Default.Notifications),
-        Triple("Settings", "", Icons.Default.Settings)
+        Triple("Settings", "", Icons.Default.Settings),
+        Triple("Spending analytics", "", Icons.Default.QueryStats),
+        Triple("Recurring transactions", "", Icons.Default.Repeat),
+        Triple("Transaction search", "", Icons.Default.Search),
+        Triple("Category budgets", "", Icons.Default.AccountBalanceWallet)
     )
     val progress = if (budget > 0) (spent / budget).toFloat().coerceIn(0f, 1f) else 0f
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal=18.dp, vertical=14.dp)
@@ -381,6 +386,10 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
                 "Bill reminders" -> BillRemindersPage(ctx,p)
                 "Currency & exports" -> ExportTools(ctx,p,tx)
                 "Settings" -> SettingsPage(ctx,p,dark,onTheme)
+                "Spending analytics" -> SpendingAnalyticsPage(tx)
+                "Recurring transactions" -> RecurringTransactionsPage(ctx)
+                "Transaction search" -> TransactionSearchPage(tx)
+                "Category budgets" -> CategoryBudgetsPage(ctx,tx)
             }
         }
     }
@@ -523,6 +532,134 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
         Row(Modifier.horizontalScroll(rememberScrollState())){listOf("NGN","USD","GBP","EUR","GHS","CAD","ZAR","INR").forEach{code->FilterChip(selected=currency==code,onClick={currency=code;p.edit().putString("display_currency",code).apply()},label={Text(code)},modifier=Modifier.padding(end=4.dp))}}
         Text("Currency is a display preference. Transactions remain stored in their original entered amounts; no exchange conversion is applied.",color=Color.Gray,fontSize=12.sp)
         Button(onClick={launcher.launch("PocketTrack-transactions.csv")},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileDownload,null);Text("  Export transactions to CSV")}
+    }
+}
+
+
+private fun applyRecurringTransactions(ctx:Context, current:List<Tx>):MutableList<Tx> {
+    val prefs=ctx.getSharedPreferences("pt",0)
+    val rules=JSONArray(prefs.getString("recurring_rules","[]") ?: "[]")
+    val result=current.toMutableList()
+    val month=monthKey()
+    for(i in 0 until rules.length()) {
+        val rule=rules.optJSONObject(i) ?: continue
+        if(rule.optString("last_month")==month) continue
+        val amount=rule.optDouble("amount",0.0)
+        val title=rule.optString("title")
+        if(amount<=0 || title.isBlank()) continue
+        val now=System.currentTimeMillis()
+        result.add(Tx(now+i,title,rule.optString("category","Other"),amount,rule.optBoolean("income",false),now))
+        rule.put("last_month",month)
+    }
+    prefs.edit().putString("recurring_rules",rules.toString()).apply()
+    return result
+}
+
+@Composable private fun SpendingAnalyticsPage(tx:List<Tx>) {
+    val now=java.util.Calendar.getInstance()
+    val thisMonth=tx.filter { val c=java.util.Calendar.getInstance().apply{timeInMillis=it.date}; c.get(java.util.Calendar.MONTH)==now.get(java.util.Calendar.MONTH) && c.get(java.util.Calendar.YEAR)==now.get(java.util.Calendar.YEAR) }
+    val previous=tx.filter { val c=java.util.Calendar.getInstance().apply{timeInMillis=it.date}; c.add(java.util.Calendar.MONTH,1); c.get(java.util.Calendar.MONTH)==now.get(java.util.Calendar.MONTH) && c.get(java.util.Calendar.YEAR)==now.get(java.util.Calendar.YEAR) }
+    val spent=thisMonth.filter{!it.income}.sumOf{it.amount}
+    val prev=previous.filter{!it.income}.sumOf{it.amount}
+    val diff=spent-prev
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("This month",fontWeight=FontWeight.Bold,fontSize=18.sp)
+        Metric("Income",thisMonth.filter{it.income}.sumOf{it.amount},Mint)
+        Metric("Expenses",spent,Orange)
+        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Compared with last month",color=Color.Gray,fontSize=12.sp)
+                Text(if(prev==0.0) "No previous-month data" else (if(diff>0) "+" else "")+money.format(diff),fontSize=22.sp,fontWeight=FontWeight.Bold,color=if(diff>0)Orange else Mint)
+                if(prev>0) Text(if(diff>0) "You spent more this month." else if(diff<0) "You spent less this month." else "Spending is unchanged.",fontSize=12.sp,color=Color.Gray)
+            }
+        }
+        Text("Category breakdown",fontWeight=FontWeight.Bold,fontSize=17.sp)
+        ExpensePie(thisMonth.filter{!it.income})
+    }
+}
+
+@Composable private fun TransactionSearchPage(tx:List<Tx>) {
+    var query by remember{mutableStateOf("")}
+    var type by remember{mutableStateOf("All")}
+    var category by remember{mutableStateOf("All")}
+    val categories=listOf("All")+tx.map{it.category}.distinct().sorted()
+    val results=tx.filter { t ->
+        val q=query.trim().lowercase()
+        (q.isBlank() || t.title.lowercase().contains(q) || t.category.lowercase().contains(q) || t.amount.toString().contains(q)) &&
+        (type=="All" || (type=="Income" && t.income) || (type=="Expense" && !t.income)) &&
+        (category=="All" || t.category==category)
+    }.sortedByDescending{it.date}
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search description, category or amount")},leadingIcon={Icon(Icons.Default.Search,null)})
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("All","Income","Expense").forEach { FilterChip(selected=type==it,onClick={type=it},label={Text(it)}) }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            categories.forEach { FilterChip(selected=category==it,onClick={category=it},label={Text(it)}) }
+        }
+        Text("${results.size} matching transactions",color=Color.Gray,fontSize=12.sp,modifier=Modifier.padding(vertical=8.dp))
+        if(results.isEmpty()) Text("No matching transactions.",color=Color.Gray,modifier=Modifier.padding(20.dp))
+        else TxList(results)
+    }
+}
+
+@Composable private fun RecurringTransactionsPage(ctx:Context) {
+    val p=ctx.getSharedPreferences("pt",0)
+    var title by remember{mutableStateOf("")}
+    var amount by remember{mutableStateOf("")}
+    var category by remember{mutableStateOf("Bills")}
+    var income by remember{mutableStateOf(false)}
+    var refresh by remember{mutableIntStateOf(0)}
+    val rules=remember(refresh) { val a=JSONArray(p.getString("recurring_rules","[]") ?: "[]"); List(a.length()){i->a.getJSONObject(i)} }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+        Text("Add a monthly recurring item",fontWeight=FontWeight.Bold)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=!income,onClick={income=false},label={Text("Expense")});FilterChip(selected=income,onClick={income=true},label={Text("Income")})}
+        OutlinedTextField(title,{title=it},label={Text("Description")},modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(amount,{amount=it},label={Text("Amount (₦)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(category,{category=it},label={Text("Category")},modifier=Modifier.fillMaxWidth())
+        Button(onClick={
+            val n=amount.toDoubleOrNull()
+            if(title.isNotBlank() && n!=null && n>0) {
+                val a=JSONArray(p.getString("recurring_rules","[]") ?: "[]")
+                a.put(JSONObject().put("id",System.currentTimeMillis()).put("title",title.trim()).put("amount",n).put("category",category.trim().ifBlank{"Other"}).put("income",income).put("last_month",""))
+                p.edit().putString("recurring_rules",a.toString()).apply();title="";amount="";refresh++
+            }
+        },enabled=title.isNotBlank()&&(amount.toDoubleOrNull()?:0.0)>0,modifier=Modifier.fillMaxWidth()){Text("Save monthly rule")}
+        Text("Saved monthly rules",fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.padding(top=10.dp))
+        if(rules.isEmpty()) Text("No recurring transactions set up.",color=Color.Gray)
+        rules.forEach { rule ->
+            Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(rule.optString("title"),fontWeight=FontWeight.SemiBold);Text("${rule.optString("category")} • Monthly ${if(rule.optBoolean("income")) "income" else "expense"}",fontSize=11.sp,color=Color.Gray);Text(money.format(rule.optDouble("amount")),fontWeight=FontWeight.Bold) }
+                    IconButton(onClick={val a=JSONArray(p.getString("recurring_rules","[]") ?: "[]");val kept=JSONArray();for(i in 0 until a.length()){val item=a.getJSONObject(i);if(item.optLong("id")!=rule.optLong("id"))kept.put(item)};p.edit().putString("recurring_rules",kept.toString()).apply();refresh++}){Icon(Icons.Default.DeleteOutline,"Delete rule")}
+                }
+            }
+        }
+        Text("Rules are added once per calendar month when PocketTrack is opened.",fontSize=11.sp,color=Color.Gray)
+    }
+}
+
+@Composable private fun CategoryBudgetsPage(ctx:Context,tx:List<Tx>) {
+    val p=ctx.getSharedPreferences("pt",0)
+    var refresh by remember{mutableIntStateOf(0)}
+    val categories=tx.filter{!it.income && currentMonth(it.date)}.map{it.category}.distinct().sorted()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Set monthly limits for each spending category.",color=Color.Gray,fontSize=12.sp)
+        if(categories.isEmpty()) Text("Add an expense to start setting category budgets.",color=Color.Gray)
+        categories.forEach { cat ->
+            var value by remember(cat,refresh){mutableStateOf(p.getString("cat_budget_"+cat,"") ?: "")}
+            val spent=tx.filter{!it.income && it.category==cat && currentMonth(it.date)}.sumOf{it.amount}
+            val limit=value.toDoubleOrNull() ?: 0.0
+            Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                    Text(cat,fontWeight=FontWeight.Bold)
+                    Text("Spent ${money.format(spent)}"+if(limit>0) " of ${money.format(limit)}" else "",fontSize=12.sp,color=Color.Gray)
+                    OutlinedTextField(value,{value=it},label={Text("Monthly limit (₦)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+                    if(limit>0) LinearProgressIndicator(progress={(spent/limit).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=if(spent>=limit)Orange else Purple)
+                    Button(onClick={p.edit().putString("cat_budget_"+cat,value).apply();refresh++},modifier=Modifier.fillMaxWidth()){Text("Save ${cat} budget")}
+                }
+            }
+        }
     }
 }
 
