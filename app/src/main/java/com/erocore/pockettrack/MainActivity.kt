@@ -250,7 +250,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
             if(menuOpen) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.28f))) {
                     Surface(
-                        modifier=Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.52f),
+                        modifier=Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.70f),
                         color=MaterialTheme.colorScheme.surface,
                         shape=RoundedCornerShape(topStart=22.dp,bottomStart=22.dp),
                         shadowElevation=12.dp
@@ -324,10 +324,10 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
 
 @Composable private fun MenuHub(tx:List<Tx>,spent:Double,budget:Double,onClose:()->Unit,onSelect:(String)->Unit) {
     val choices = listOf(
-        Triple("Financial calendar", "View your daily spending totals", Icons.Default.CalendarMonth),
-        Triple("Currency & exports", "Currency preference and CSV backup", Icons.Default.FileDownload),
-        Triple("Bill reminders", "Get notified when bills are due", Icons.Default.Notifications),
-        Triple("Settings", "Appearance, alerts and app data", Icons.Default.Settings)
+        Triple("Financial calendar", "", Icons.Default.CalendarMonth),
+        Triple("Currency & exports", "", Icons.Default.FileDownload),
+        Triple("Bill reminders", "", Icons.Default.Notifications),
+        Triple("Settings", "", Icons.Default.Settings)
     )
     val progress = if (budget > 0) (spent / budget).toFloat().coerceIn(0f, 1f) else 0f
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal=16.dp, vertical=10.dp)
@@ -335,7 +335,6 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("PocketTrack menu",color=MaterialTheme.colorScheme.onSurface,fontSize=19.sp,fontWeight=FontWeight.Bold)
-                Text("Manage your money",color=Color.Gray,fontSize=12.sp)
             }
             IconButton(onClick=onClose){Icon(Icons.Default.Close,"Close menu",tint=Purple)}
         }
@@ -354,7 +353,6 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
                     Icon(icon,null,tint=Purple,modifier=Modifier.size(23.dp))
                     Column(Modifier.weight(1f).padding(start=12.dp)) {
                         Text(name,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
-                        Text(description,color=Color.LightGray,fontSize=10.sp)
                     }
                     Icon(Icons.Default.ChevronRight,null,tint=Color.LightGray)
                 }
