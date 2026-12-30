@@ -617,8 +617,8 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
                 Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(39.dp).background(tint.copy(alpha=.16f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.Category,null,tint=tint) }
-                        Column(Modifier.weight(1f).padding(start=11.dp)) { Text(item.first,fontWeight=FontWeight.SemiBold,fontSize=14.sp); Text("\${item.third} transaction\${if(item.third==1) "" else "s"}",fontSize=11.sp,color=Color.Gray) }
-                        Column(horizontalAlignment=Alignment.End) { Text(money.format(item.second),fontWeight=FontWeight.Bold,fontSize=14.sp); Text("\${(share*100).toInt()}% of spending",fontSize=10.sp,color=Color.Gray) }
+                        Column(Modifier.weight(1f).padding(start=11.dp)) { Text(item.first,fontWeight=FontWeight.SemiBold,fontSize=14.sp); Text("${item.third} transaction${if(item.third==1) "" else "s"}",fontSize=11.sp,color=Color.Gray) }
+                        Column(horizontalAlignment=Alignment.End) { Text(money.format(item.second),fontWeight=FontWeight.Bold,fontSize=14.sp); Text("${(share*100).toInt()}% of spending",fontSize=10.sp,color=Color.Gray) }
                     }
                     LinearProgressIndicator(progress={share.toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(7.dp),color=tint,trackColor=Color.DarkGray)
                 }
