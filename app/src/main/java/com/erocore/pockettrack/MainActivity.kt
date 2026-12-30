@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +35,7 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import java.util.Currency
 
@@ -428,7 +431,7 @@ fun AddDialog(close: () -> Unit, save: (Tx) -> Unit) {
         }
     )
 }
-\n
+
 @Composable
 private fun MoreFeatures(ctx: Context, transactions: List<Tx>) {
     val p = ctx.getSharedPreferences("pt", 0)
