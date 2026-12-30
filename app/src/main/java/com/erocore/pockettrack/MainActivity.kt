@@ -285,13 +285,14 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
     val daily = tx.filter{!it.income}.groupBy { SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date(it.date)) }
         .map { (key,items) -> Triple(key,items.sumOf{it.amount},items.size) }
         .sortedByDescending { it.first }
-    val total = daily.sumOf { it.second }
+    val todayKey = SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+    val todayTotal = daily.firstOrNull { it.first==todayKey }?.second ?: 0.0
     Column(Modifier.fillMaxSize()) {
         Card(Modifier.fillMaxWidth().padding(top=10.dp,bottom=14.dp),shape=RoundedCornerShape(20.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
             Column(Modifier.padding(18.dp)) {
-                Text("TOTAL SPENT",color=Color.LightGray,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
-                Text(money.format(total),color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=5.dp))
-                Text("Across ${daily.size} days with recorded spending",color=Color.LightGray,fontSize=12.sp,modifier=Modifier.padding(top=4.dp))
+                Text("SPENT TODAY",color=Color.LightGray,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+                Text(money.format(todayTotal),color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=5.dp))
+                Text("Daily totals only • no individual transactions",color=Color.LightGray,fontSize=12.sp,modifier=Modifier.padding(top=4.dp))
             }
         }
         Text("Daily spending",fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.padding(bottom=9.dp))
