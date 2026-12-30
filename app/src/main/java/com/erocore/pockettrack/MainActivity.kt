@@ -202,8 +202,8 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
     MaterialTheme(colorScheme=if(dark) darkColorScheme(primary=Purple,background=Color(0xFF111124),surface=Panel) else lightColorScheme(primary=Purple)) {
         Scaffold(containerColor=MaterialTheme.colorScheme.background,bottomBar={
             NavigationBar(containerColor=MaterialTheme.colorScheme.surface) {
-                listOf("Overview","Activity","Budget","Reports","Menu").forEachIndexed { i,label ->
-                    NavigationBarItem(selected=if(i==4) menuOpen else tab==i,onClick={if(i==4) menuOpen=!menuOpen else {tab=i;page=null;menuOpen=false}},icon={Icon(when(i){0->Icons.Default.Home;1->Icons.Default.ReceiptLong;2->Icons.Default.PieChart;3->Icons.Default.BarChart;else->Icons.Default.Menu},label)},label={Text(label)})
+                listOf("Overview","Activity","Budget","Reports").forEachIndexed { i,label ->
+                    NavigationBarItem(selected=tab==i,onClick={tab=i;page=null;menuOpen=false},icon={Icon(when(i){0->Icons.Default.Home;1->Icons.Default.ReceiptLong;2->Icons.Default.PieChart;else->Icons.Default.BarChart},label)},label={Text(label)})
                 }
             }
         },floatingActionButton={FloatingActionButton(onClick={add=true},containerColor=Purple){Icon(Icons.Default.Add,"Add transaction")}}) { padding ->
@@ -211,7 +211,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
             Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("PocketTrack",fontSize=24.sp,fontWeight=FontWeight.Bold); Text("Your money, made clearer",color=Color.Gray,fontSize=12.sp) }
-                    IconButton(onClick={dark=!dark;prefs.edit().putBoolean("dark_theme",dark).apply()}) { Icon(Icons.Default.Contrast,"Toggle theme") }
+                    IconButton(onClick={menuOpen=true}) { Icon(Icons.Default.Menu,"Open menu") }
                 }
                 when(tab) {
                     0 -> {
@@ -250,9 +250,9 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
             if(menuOpen) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.28f))) {
                     Surface(
-                        modifier=Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.70f),
+                        modifier=Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(.70f),
                         color=MaterialTheme.colorScheme.surface,
-                        shape=RoundedCornerShape(topStart=22.dp,bottomStart=22.dp),
+                        shape=RoundedCornerShape(topEnd=22.dp,bottomEnd=22.dp),
                         shadowElevation=12.dp
                     ) {
                         MenuHub(transactions,monthSpent,budget,onClose={menuOpen=false},onSelect={selected->menuOpen=false;page=selected;tab=4})
