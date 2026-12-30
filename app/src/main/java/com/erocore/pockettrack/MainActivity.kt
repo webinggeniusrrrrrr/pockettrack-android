@@ -655,5 +655,14 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
         Text("Developed by Erocore Technologies",fontSize=12.sp,color=Color.Gray)
         Text("Budget alerts are based on expenses recorded in the current calendar month.",fontSize=11.sp,color=Color.Gray)
     }
-    if(confirmClear) AlertDialog(onDismissRequest={confirmClear=false},title={Text("Clear all data?")},text={Text("This permanently deletes transactions, budget settings, bill reminders and preferences stored by PocketTrack.")},confirmButton={TextButton(onClick={p.edit().clear().apply();confirmClear=false}){Text("Clear data")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Cancel")}})
+    if(confirmClear) AlertDialog(onDismissRequest={confirmClear=false},title={Text("Clear all data?")},text={Text("This permanently deletes transactions, budget settings, bill reminders and preferences stored by PocketTrack.")},confirmButton={TextButton(onClick={
+        val savedBills=JSONArray(p.getString("bill_items","[]") ?: "[]")
+        for(i in 0 until savedBills.length()) {
+            val bill=savedBills.getJSONObject(i)
+            cancelBillReminder(ctx,bill.optLong("id",0L),bill.optString("name","Your bill"))
+        }
+        p.edit().clear().commit()
+        confirmClear=false
+        (ctx as? ComponentActivity)?.recreate()
+    }){Text("Clear data")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Cancel")}})
 }
