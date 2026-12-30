@@ -135,7 +135,7 @@ fun PocketTrack(ctx: Context) {
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    val labels = listOf("Overview", "Activity", "Budget", "Reports")
+                    val labels = listOf("Overview", "Activity", "Budget", "Reports", "More")
                     labels.forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = selectedTab == index,
@@ -286,6 +286,7 @@ fun PocketTrack(ctx: Context) {
                                 }
                             }
                     }
+                    4 -> MoreFeatures(ctx, transactions)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -425,4 +426,62 @@ fun AddDialog(close: () -> Unit, save: (Tx) -> Unit) {
             TextButton(onClick = close) { Text("Cancel") }
         }
     )
+}
+\n
+@Composable
+private fun MoreFeatures(ctx: Context, transactions: List<Tx>) {
+    val p = ctx.getSharedPreferences("pt", 0)
+    var currency by remember { mutableStateOf(p.getString("display_currency", "NGN") ?: "NGN") }
+    var walletText by remember { mutableStateOf("") }
+    var goalName by remember { mutableStateOf("") }
+    var goalTarget by remember { mutableStateOf("") }
+    var billName by remember { mutableStateOf("") }
+    var billDate by remember { mutableStateOf("") }
+    var recurringText by remember { mutableStateOf("") }
+    var wallets by remember { mutableStateOf(p.getString("wallet_names", "Cash,Bank,Savings") ?: "Cash,Bank,Savings") }
+    var goals by remember { mutableStateOf(p.getString("goal_items", "") ?: "") }
+    var bills by remember { mutableStateOf(p.getString("bill_items", "") ?: "") }
+    var recurring by remember { mutableStateOf(p.getString("recurring_items", "") ?: "") }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            val csv = "Date,Title,Category,Type,Amount,Currency\\n" + transactions.joinToString("\\n") {
+                "${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it.date))},\"${it.title.replace("\"", "\"\"")}\",${it.category},${if (it.income) "Income" else "Expense"},${it.amount},NGN"
+            }
+            ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
+        }
+    }
+    Text("More tools", fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
+    Text("Display currency", color = Color.Gray)
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        listOf("NGN","USD","GBP","EUR","GHS","CAD","ZAR","INR").forEach { code ->
+            FilterChip(selected = currency == code, onClick = { currency = code; p.edit().putString("display_currency", code).apply() }, label = { Text(code) }, modifier = Modifier.padding(end = 4.dp))
+        }
+    }
+    Text("Wallets", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+    Text(wallets.replace(",", "  •  "), color = Color.Gray)
+    OutlinedTextField(walletText, { walletText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Add wallet name") })
+    Button(onClick = { if (walletText.isNotBlank()) { wallets = (wallets.split(",") + walletText.trim()).distinct().joinToString(","); p.edit().putString("wallet_names", wallets).apply(); walletText = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Save wallet") }
+    Text("Savings goals", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+    OutlinedTextField(goalName, { goalName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Goal name") })
+    OutlinedTextField(goalTarget, { goalTarget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Target amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+    Button(onClick = { val n = goalTarget.toDoubleOrNull(); if (goalName.isNotBlank() && n != null && n > 0) { goals = (goals.split("|").filter { it.isNotBlank() } + "${goalName.trim()}:${n}:0").joinToString("|"); p.edit().putString("goal_items", goals).apply(); goalName = ""; goalTarget = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Create goal") }
+    goals.split("|").filter { it.isNotBlank() }.forEach { Text("• " + it.replace(":", " — ")) }
+    Text("Bill reminders", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+    OutlinedTextField(billName, { billName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Bill name") })
+    OutlinedTextField(billDate, { billDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Due date (e.g. 2027-01-15)") })
+    Button(onClick = { if (billName.isNotBlank() && billDate.isNotBlank()) { bills = (bills.split("|").filter { it.isNotBlank() } + "${billName.trim()}:${billDate.trim()}").joinToString("|"); p.edit().putString("bill_items", bills).apply(); billName = ""; billDate = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Add reminder") }
+    bills.split("|").filter { it.isNotBlank() }.forEach { Text("• " + it.replace(":", " — ")) }
+    Text("Recurring transaction templates", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+    OutlinedTextField(recurringText, { recurringText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("e.g. Salary:Income:250000 monthly") })
+    Button(onClick = { if (recurringText.isNotBlank()) { recurring = (recurring.split("|").filter { it.isNotBlank() } + recurringText.trim()).joinToString("|"); p.edit().putString("recurring_items", recurring).apply(); recurringText = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Save recurring template") }
+    recurring.split("|").filter { it.isNotBlank() }.forEach { Text("• $it") }
+    Text("Calendar & monthly summary", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+    val now = Calendar.getInstance()
+    val monthItems = transactions.filter { Calendar.getInstance().run { time = Date(it.date); get(Calendar.MONTH) == now.get(Calendar.MONTH) && get(Calendar.YEAR) == now.get(Calendar.YEAR) } }
+    Text("${SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date())}: ${monthItems.size} transactions", color = Color.Gray)
+    Text("Income: ${money.format(monthItems.filter { it.income }.sumOf { it.amount })}  •  Expenses: ${money.format(monthItems.filterNot { it.income }.sumOf { it.amount })}", color = Mint)
+    Button(onClick = { exportLauncher.launch("PocketTrack-transactions.csv") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload, null); Text("  Export transactions to CSV") }
+    Text("PDF reporting and detailed category analytics are available in Reports.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
 }
