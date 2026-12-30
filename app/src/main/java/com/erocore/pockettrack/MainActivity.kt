@@ -124,6 +124,7 @@ fun PocketTrack(ctx: Context) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddDialog by remember { mutableStateOf(false) }
     var darkTheme by remember { mutableStateOf(true) }
+    var menuPage by remember { mutableStateOf<String?>(null) }
 
     val incomeTotal = transactions.filter { it.income }.sumOf { it.amount }
     val expenseTotal = transactions.filterNot { it.income }.sumOf { it.amount }
@@ -139,7 +140,7 @@ fun PocketTrack(ctx: Context) {
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    val labels = listOf("Overview", "Activity", "Budget", "Reports", "More")
+                    val labels = listOf("Overview", "Activity", "Budget", "Reports", "Menu")
                     labels.forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = selectedTab == index,
@@ -150,6 +151,7 @@ fun PocketTrack(ctx: Context) {
                                         0 -> Icons.Default.Home
                                         1 -> Icons.Default.ReceiptLong
                                         2 -> Icons.Default.PieChart
+                                        4 -> Icons.Default.Menu
                                         else -> Icons.Default.BarChart
                                     },
                                     contentDescription = label
@@ -290,7 +292,7 @@ fun PocketTrack(ctx: Context) {
                                 }
                             }
                     }
-                    4 -> MoreFeatures(ctx, transactions)
+                    4 -> if (menuPage == null) MenuHub { menuPage = it } else FeaturePage(ctx, transactions, menuPage!!, { menuPage = null })
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -488,4 +490,80 @@ private fun MoreFeatures(ctx: Context, transactions: List<Tx>) {
     Text("Income: ${money.format(monthItems.filter { it.income }.sumOf { it.amount })}  •  Expenses: ${money.format(monthItems.filterNot { it.income }.sumOf { it.amount })}", color = Mint)
     Button(onClick = { exportLauncher.launch("PocketTrack-transactions.csv") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload, null); Text("  Export transactions to CSV") }
     Text("PDF reporting and detailed category analytics are available in Reports.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+}
+
+@Composable
+private fun MenuHub(onSelect: (String) -> Unit) {
+    val options = listOf("Wallets", "Savings goals", "Bill reminders", "Recurring transactions", "Financial calendar", "Currency & exports", "Settings")
+    Column(Modifier.fillMaxSize()) {
+        Text("Tools & settings", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(options) { option ->
+                Card(onClick = { onSelect(option) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(option, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Default.ChevronRight, null, tint = Purple)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeaturePage(ctx: Context, tx: List<Tx>, page: String, back: () -> Unit) {
+    val p = ctx.getSharedPreferences("pt", 0)
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = back) { Icon(Icons.Default.ArrowBack, "Back") }
+            Text(page, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        when (page) {
+            "Wallets" -> StoredListPage(p, "wallet_names", "Wallet name", "Cash,Bank,Savings")
+            "Savings goals" -> StoredListPage(p, "goal_items", "Goal name:target amount", "")
+            "Bill reminders" -> StoredListPage(p, "bill_items", "Bill name:YYYY-MM-DD", "")
+            "Recurring transactions" -> StoredListPage(p, "recurring_items", "Description:Category:Amount:Income/Expense", "")
+            "Financial calendar" -> LazyColumn { items(tx.sortedByDescending { it.date }) { t -> Text(SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(t.date)) + " • " + t.title + " • " + money.format(t.amount), modifier = Modifier.padding(8.dp)) } }
+            "Currency & exports" -> ExportTools(ctx, p, tx)
+            "Settings" -> Column { Text("Your data is stored locally on this device."); Button(onClick = { p.edit().clear().apply() }) { Text("Clear all local data") } }
+        }
+    }
+}
+
+@Composable
+private fun StoredListPage(p: android.content.SharedPreferences, key: String, hint: String, initial: String) {
+    var value by remember { mutableStateOf("") }
+    var entries by remember { mutableStateOf(p.getString(key, initial) ?: initial) }
+    Column {
+        Text("Add and manage items. Data is saved on this device.", color = Color.Gray)
+        OutlinedTextField(value, { value = it }, label = { Text(hint) }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { if (value.isNotBlank()) { entries = listOf(entries, value.trim()).filter { it.isNotBlank() }.joinToString("|"); p.edit().putString(key, entries).apply(); value = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+        LazyColumn { items(entries.split("|").filter { it.isNotBlank() }) { entry ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(entry, Modifier.weight(1f))
+                IconButton(onClick = { entries = entries.split("|").filterNot { it == entry }.joinToString("|"); p.edit().putString(key, entries).apply() }) { Icon(Icons.Default.DeleteOutline, "Delete") }
+            }
+        } }
+    }
+}
+
+@Composable
+private fun ExportTools(ctx: Context, p: android.content.SharedPreferences, tx: List<Tx>) {
+    var currency by remember { mutableStateOf(p.getString("display_currency", "NGN") ?: "NGN") }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            val csv = "Date,Title,Category,Type,Amount\n" + tx.joinToString("\n") { t -> t.date.toString() + ",\"" + t.title.replace("\"", "\"\"") + "\"," + t.category + "," + (if (t.income) "Income" else "Expense") + "," + t.amount }
+            ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
+        }
+    }
+    Column {
+        Text("Choose display currency")
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            listOf("NGN","USD","GBP","EUR","GHS","CAD","ZAR","INR").forEach { code ->
+                FilterChip(selected = currency == code, onClick = { currency = code; p.edit().putString("display_currency", code).apply() }, label = { Text(code) }, modifier = Modifier.padding(end = 4.dp))
+            }
+        }
+        Text("Currency selection is a label preference; amounts are not converted without exchange-rate data.", color = Color.Gray, fontSize = 12.sp)
+        Button(onClick = { launcher.launch("PocketTrack-transactions.csv") }, modifier = Modifier.fillMaxWidth()) { Text("Export transactions to CSV") }
+    }
 }
