@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,7 +56,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MobileAds.initialize(this) {}
-        setContent { PocketTrack(this) }
+        setContent { PocketTrackLaunch(this) }
     }
 }
 
@@ -89,6 +91,27 @@ private fun writeTx(context: Context, transactions: List<Tx>) {
     context.getSharedPreferences("pt", 0).edit()
         .putString("tx", array.toString())
         .apply()
+}
+
+
+@Composable
+private fun PocketTrackLaunch(ctx: Context) {
+    var show by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1900); show = false }
+    if (show) {
+        val transition = rememberInfiniteTransition(label = "launch")
+        val scale by transition.animateFloat(0.94f, 1.06f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "pulse")
+        val alpha by transition.animateFloat(0.6f, 1f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "glow")
+        MaterialTheme(darkColorScheme(primary = Mint, background = Color(0xFF090D25))) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Color(0xFF090D25)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = Mint.copy(alpha = alpha), modifier = Modifier.size(86.dp).scale(scale))
+                    Text("PocketTrack", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("Your money, made clearer", color = Mint.copy(alpha = alpha), fontSize = 13.sp)
+                }
+            }
+        }
+    } else PocketTrack(ctx)
 }
 
 @Composable
