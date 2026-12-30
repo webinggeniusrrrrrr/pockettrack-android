@@ -249,9 +249,9 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
             if(menuOpen) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.28f))) {
                     Surface(
-                        modifier=Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(.52f),
+                        modifier=Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.52f),
                         color=MaterialTheme.colorScheme.surface,
-                        shape=RoundedCornerShape(bottomStart=22.dp,bottomEnd=22.dp),
+                        shape=RoundedCornerShape(topStart=22.dp,bottomStart=22.dp),
                         shadowElevation=12.dp
                     ) {
                         MenuHub(transactions,monthSpent,budget,onClose={menuOpen=false},onSelect={selected->menuOpen=false;page=selected;tab=4})
