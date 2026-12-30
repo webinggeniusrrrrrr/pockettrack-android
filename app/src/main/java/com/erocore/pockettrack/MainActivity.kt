@@ -300,7 +300,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
                 tx.forEach { t ->
                     val safeTitle = t.title.replace("\"", "\"\"")
                     val safeCategory = t.category.replace("\"", "\"\"")
-                    append("\${t.date},\"$safeTitle\",\"$safeCategory\",\${if(t.income) "Income" else "Expense"},\${t.amount}\n")
+                    append("${t.date},\"$safeTitle\",\"$safeCategory\",${if(t.income) "Income" else "Expense"},${t.amount}\n")
                 }
             }
             ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
