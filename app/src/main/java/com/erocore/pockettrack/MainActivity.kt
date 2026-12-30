@@ -294,7 +294,17 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
 @Composable private fun ExportTools(ctx:Context,p:android.content.SharedPreferences,tx:List<Tx>) {
     var currency by remember{mutableStateOf(p.getString("display_currency","NGN")?:"NGN")}
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")){uri->
-        if(uri!=null){val csv="Date,Title,Category,Type,Amount\n"+tx.joinToString("\n"){t->"${t.date},\""+t.title.replace("\"","\\"")+"","${t.category},${if(t.income)"Income" else "Expense"},${t.amount}"};ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use{it.write(csv)}}
+        if(uri!=null){
+            val csv = buildString {
+                append("Date,Title,Category,Type,Amount\n")
+                tx.forEach { t ->
+                    val safeTitle = t.title.replace("\"", "\"\"")
+                    val safeCategory = t.category.replace("\"", "\"\"")
+                    append("\${t.date},\"$safeTitle\",\"$safeCategory\",\${if(t.income) "Income" else "Expense"},\${t.amount}\n")
+                }
+            }
+            ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
+        }
     }
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Display currency",fontWeight=FontWeight.Bold)
