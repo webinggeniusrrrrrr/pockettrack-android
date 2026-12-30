@@ -273,21 +273,109 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=back){Icon(Icons.Default.ArrowBack,"Back")};Text(page,fontSize=20.sp,fontWeight=FontWeight.Bold)}
         when(page) {
-            "Financial calendar" -> LazyColumn { items(tx.sortedByDescending{it.date}){t->Text(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(t.date))+" • "+t.title+" • "+money.format(t.amount),modifier=Modifier.padding(10.dp))} }
-            "Bill reminders" -> StoredListPage(p,"bill_items","Bill name : due date","")
+            "Financial calendar" -> DailySpendingPage(tx)
+            "Bill reminders" -> BillRemindersPage(p)
             "Currency & exports" -> ExportTools(ctx,p,tx)
             "Settings" -> SettingsPage(ctx,p,dark,onTheme)
         }
     }
 }
 
-@Composable private fun StoredListPage(p:android.content.SharedPreferences,key:String,hint:String,initial:String) {
-    var value by remember{mutableStateOf("")};var entries by remember{mutableStateOf(p.getString(key,initial)?:initial)}
-    Column {
-        Text("Manage your saved bill reminders.",color=Color.Gray)
-        OutlinedTextField(value,{value=it},label={Text(hint)},modifier=Modifier.fillMaxWidth())
-        Button(onClick={if(value.isNotBlank()){entries=listOf(entries,value.trim()).filter{it.isNotBlank()}.joinToString("|");p.edit().putString(key,entries).apply();value=""}},modifier=Modifier.fillMaxWidth()){Text("Add reminder")}
-        LazyColumn { items(entries.split("|").filter{it.isNotBlank()}){entry->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(entry,Modifier.weight(1f));IconButton(onClick={entries=entries.split("|").filterNot{it==entry}.joinToString("|");p.edit().putString(key,entries).apply()}){Icon(Icons.Default.DeleteOutline,"Delete")}}} }
+@Composable private fun DailySpendingPage(tx:List<Tx>) {
+    val daily = tx.filter{!it.income}.groupBy { SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date(it.date)) }
+        .map { (key,items) -> Triple(key,items.sumOf{it.amount},items.size) }
+        .sortedByDescending { it.first }
+    val total = daily.sumOf { it.second }
+    Column(Modifier.fillMaxSize()) {
+        Card(Modifier.fillMaxWidth().padding(top=10.dp,bottom=14.dp),shape=RoundedCornerShape(20.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
+            Column(Modifier.padding(18.dp)) {
+                Text("TOTAL SPENT",color=Color.LightGray,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+                Text(money.format(total),color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=5.dp))
+                Text("Across ${daily.size} days with recorded spending",color=Color.LightGray,fontSize=12.sp,modifier=Modifier.padding(top=4.dp))
+            }
+        }
+        Text("Daily spending",fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.padding(bottom=9.dp))
+        if(daily.isEmpty()) {
+            Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
+                Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.CalendarMonth,null,tint=Purple,modifier=Modifier.size(34.dp))
+                    Text("No spending recorded yet",fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=8.dp))
+                    Text("Your daily totals will appear here when you add expenses.",color=Color.Gray,fontSize=12.sp)
+                }
+            }
+        } else LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            items(daily) { item ->
+                val date = SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(SimpleDateFormat("yyyy-MM-dd",Locale.US).parse(item.first)!!)
+                Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Purple.copy(alpha=.16f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.CalendarToday,null,tint=Purple) }
+                        Column(Modifier.weight(1f).padding(start=12.dp)) {
+                            Text(date,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                            Text("${item.third} expense${if(item.third==1) "" else "s"}",color=Color.Gray,fontSize=11.sp)
+                        }
+                        Text(money.format(item.second),fontWeight=FontWeight.Bold,color=Orange,fontSize=13.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun BillRemindersPage(p:android.content.SharedPreferences) {
+    var billName by remember{mutableStateOf("")}
+    var selectedDate by remember{mutableStateOf<Long?>(null)}
+    var showPicker by remember{mutableStateOf(false)}
+    var refresh by remember{mutableIntStateOf(0)}
+    val entries = remember(refresh) {
+        val array = JSONArray(p.getString("bill_items","[]") ?: "[]")
+        List(array.length()) { i -> array.getJSONObject(i).let { it.getString("name") to it.getLong("date") } }.sortedBy { it.second }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text("Keep track of upcoming bills.",color=Color.Gray,fontSize=12.sp,modifier=Modifier.padding(top=4.dp,bottom=12.dp))
+        OutlinedTextField(value=billName,onValueChange={billName=it},label={Text("Bill name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        OutlinedButton(onClick={showPicker=true},modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
+            Icon(Icons.Default.CalendarMonth,null)
+            Text(selectedDate?.let { "  "+SimpleDateFormat("dd MMMM yyyy",Locale.getDefault()).format(Date(it)) } ?: "  Select bill date")
+        }
+        Button(onClick={
+            val date=selectedDate
+            if(billName.isNotBlank() && date!=null) {
+                val array=JSONArray(p.getString("bill_items","[]") ?: "[]")
+                array.put(JSONObject().put("name",billName.trim()).put("date",date))
+                p.edit().putString("bill_items",array.toString()).apply()
+                billName="";selectedDate=null;refresh++
+            }
+        },enabled=billName.isNotBlank()&&selectedDate!=null,modifier=Modifier.fillMaxWidth().padding(top=8.dp)) { Icon(Icons.Default.Add,null);Text("  Add bill reminder") }
+        Text("Saved reminders",fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.padding(top=20.dp,bottom=8.dp))
+        if(entries.isEmpty()) Text("No bill reminders yet.",color=Color.Gray,modifier=Modifier.padding(12.dp))
+        else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(entries) { entry ->
+                Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Row(Modifier.fillMaxWidth().padding(start=14.dp,end=5.dp,top=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Icon(Icons.Default.Event,null,tint=Purple)
+                        Column(Modifier.weight(1f).padding(start=10.dp)) {
+                            Text(entry.first,fontWeight=FontWeight.SemiBold)
+                            Text(SimpleDateFormat("EEE, dd MMM yyyy",Locale.getDefault()).format(Date(entry.second)),fontSize=11.sp,color=Color.Gray)
+                        }
+                        IconButton(onClick={
+                            val array=JSONArray(p.getString("bill_items","[]") ?: "[]")
+                            val kept=JSONArray()
+                            for(i in 0 until array.length()) {
+                                val obj=array.getJSONObject(i)
+                                if(!(obj.getString("name")==entry.first && obj.getLong("date")==entry.second)) kept.put(obj)
+                            }
+                            p.edit().putString("bill_items",kept.toString()).apply();refresh++
+                        }) { Icon(Icons.Default.DeleteOutline,"Delete reminder") }
+                    }
+                }
+            }
+        }
+    }
+    if(showPicker) {
+        val dateState=rememberDatePickerState(initialSelectedDateMillis=selectedDate)
+        DatePickerDialog(onDismissRequest={showPicker=false},confirmButton={
+            TextButton(onClick={selectedDate=dateState.selectedDateMillis;showPicker=false}){Text("Select")}
+        },dismissButton={TextButton(onClick={showPicker=false}){Text("Cancel")}}) { DatePicker(state=dateState) }
     }
 }
 
