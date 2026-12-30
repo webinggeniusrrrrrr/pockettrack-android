@@ -3,6 +3,9 @@ package com.erocore.pockettrack
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -88,7 +91,69 @@ private fun currentMonth(t: Long): Boolean {
     val b = java.util.Calendar.getInstance()
     return a.get(java.util.Calendar.MONTH)==b.get(java.util.Calendar.MONTH) && a.get(java.util.Calendar.YEAR)==b.get(java.util.Calendar.YEAR)
 }
+
 private fun monthKey() = SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
+
+private fun billPendingIntent(context: Context, id: Long, name: String): PendingIntent {
+    val intent = Intent(context, BillReminderReceiver::class.java)
+        .putExtra("bill_id", id)
+        .putExtra("bill_name", name)
+    return PendingIntent.getBroadcast(context, id.hashCode(), intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+}
+
+private fun scheduleBillReminder(context: Context, id: Long, name: String, dateMillis: Long) {
+    val utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = dateMillis }
+    val trigger = java.util.Calendar.getInstance().apply {
+        clear()
+        set(utc.get(java.util.Calendar.YEAR), utc.get(java.util.Calendar.MONTH),
+            utc.get(java.util.Calendar.DAY_OF_MONTH), 9, 0, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+        maxOf(trigger, System.currentTimeMillis() + 1000L), billPendingIntent(context, id, name))
+}
+
+private fun cancelBillReminder(context: Context, id: Long, name: String) {
+    val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    alarm.cancel(billPendingIntent(context, id, name))
+}
+
+private fun showBillNotification(context: Context, id: Long, name: String) {
+    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26) {
+        manager.createNotificationChannel(NotificationChannel("bill_reminders", "Bill reminders",
+            NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Alerts on the date a saved bill is due" })
+    }
+    val builder = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(context, "bill_reminders")
+        else android.app.Notification.Builder(context)
+    manager.notify(id.hashCode(), builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Bill due today").setContentText(name).setAutoCancel(true).build())
+}
+
+class BillReminderReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getLongExtra("bill_id", System.currentTimeMillis())
+        val name = intent.getStringExtra("bill_name") ?: "Your bill"
+        showBillNotification(context, id, name)
+    }
+}
+
+class BillReminderBootReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val array = JSONArray(context.getSharedPreferences("pt", 0).getString("bill_items", "[]") ?: "[]")
+        for (i in 0 until array.length()) {
+            val item = array.getJSONObject(i)
+            val name = item.optString("name", "Your bill")
+            val date = item.optLong("date", 0L)
+            val id = item.optLong("id", date xor name.hashCode().toLong())
+            if (date > 0L) scheduleBillReminder(context, id, name, date)
+        }
+    }
+}
 private fun notifyBudget(context: Context, spent: Double, budget: Double) {
     if (budget <= 0 || spent < budget * .8) return
     val p=context.getSharedPreferences("pt",0)
@@ -237,34 +302,53 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
 }
 
 @Composable private fun MenuHub(tx:List<Tx>,spent:Double,budget:Double,onSelect:(String)->Unit) {
-    val choices=listOf("Financial calendar","Currency & exports","Settings","Bill reminders")
-    val currentMonth=tx.filter{!it.income&&currentMonth(it.date)}
-    Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.fillMaxHeight().fillMaxWidth(.35f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Menu",fontSize=20.sp,fontWeight=FontWeight.Bold)
-            LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                items(choices){name->
-                    Card(onClick={onSelect(name)},modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(12.dp)) {
-                        Column(Modifier.padding(9.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                            Icon(when(name){"Settings"->Icons.Default.Settings;"Bill reminders"->Icons.Default.Notifications;"Financial calendar"->Icons.Default.CalendarMonth;else->Icons.Default.FileDownload},null,tint=Purple,modifier=Modifier.size(22.dp))
-                            Text(name,fontSize=10.sp,fontWeight=FontWeight.SemiBold,maxLines=2,lineHeight=12.sp)
+    val choices = listOf(
+        Triple("Financial calendar", "View your daily spending totals", Icons.Default.CalendarMonth),
+        Triple("Currency & exports", "Currency preference and CSV backup", Icons.Default.FileDownload),
+        Triple("Bill reminders", "Get notified when bills are due", Icons.Default.Notifications),
+        Triple("Settings", "Appearance, alerts and app data", Icons.Default.Settings)
+    )
+    val progress = if (budget > 0) (spent / budget).toFloat().coerceIn(0f, 1f) else 0f
+    Column(Modifier.fillMaxSize().background(Color(0xFFF5F6FA)).padding(horizontal=14.dp, vertical=10.dp),
+        verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).background(Purple.copy(alpha=.13f), RoundedCornerShape(14.dp)), contentAlignment=Alignment.Center) {
+                Icon(Icons.Default.AccountBalanceWallet, null, tint=Purple, modifier=Modifier.size(24.dp))
+            }
+            Column(Modifier.weight(1f).padding(start=12.dp)) {
+                Text("PocketTrack", color=Color(0xFF202238), fontSize=20.sp, fontWeight=FontWeight.Bold)
+                Text("Manage your money", color=Color(0xFF777B8D), fontSize=12.sp)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp),
+            colors=CardDefaults.cardColors(containerColor=Color.White), elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("THIS MONTH", color=Color(0xFF85899A), fontSize=10.sp, fontWeight=FontWeight.Bold)
+                Text(money.format(spent), color=Color(0xFF202238), fontSize=24.sp, fontWeight=FontWeight.Bold, modifier=Modifier.padding(top=4.dp))
+                Text("of ${money.format(budget)} budget", color=Color(0xFF85899A), fontSize=12.sp)
+                LinearProgressIndicator(progress={progress}, modifier=Modifier.fillMaxWidth().padding(top=12.dp),
+                    color=Purple, trackColor=Color(0xFFE9EAF1))
+            }
+        }
+        Text("MENU", color=Color(0xFF85899A), fontSize=11.sp, fontWeight=FontWeight.Bold)
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            choices.forEach { (name, description, icon) ->
+                Card(onClick={onSelect(name)}, modifier=Modifier.fillMaxWidth(), shape=RoundedCornerShape(15.dp),
+                    colors=CardDefaults.cardColors(containerColor=Color.White), elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=13.dp), verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).background(Color(0xFFF0EEFF), RoundedCornerShape(12.dp)), contentAlignment=Alignment.Center) {
+                            Icon(icon, null, tint=Purple, modifier=Modifier.size(21.dp))
                         }
+                        Column(Modifier.weight(1f).padding(start=12.dp)) {
+                            Text(name, color=Color(0xFF24263A), fontWeight=FontWeight.SemiBold, fontSize=14.sp)
+                            Text(description, color=Color(0xFF85899A), fontSize=11.sp)
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint=Color(0xFF9A9EAD))
                     }
                 }
             }
         }
-        Column(Modifier.fillMaxHeight().weight(1f).padding(top=4.dp)) {
-            Text("Spending breakdown",fontSize=15.sp,fontWeight=FontWeight.Bold)
-            ExpensePie(currentMonth,compact=true)
-            Divider(Modifier.padding(vertical=10.dp))
-            Text("This month",fontWeight=FontWeight.Bold)
-            Text(money.format(spent),fontSize=20.sp,color=Orange,fontWeight=FontWeight.Bold)
-            Text("of ${money.format(budget)} budget",fontSize=11.sp,color=Color.Gray)
-            val progress=if(budget>0)(spent/budget).toFloat().coerceIn(0f,1f) else 0f
-            LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().padding(top=7.dp))
-            Text("${(progress*100).toInt()}% used",fontSize=11.sp,color=if(progress>=.8f)Orange else Color.Gray)
-            Text("${currentMonth.size} expenses",fontSize=11.sp,color=Color.Gray,modifier=Modifier.padding(top=8.dp))
-        }
+        Text("${tx.count { !it.income && currentMonth(it.date) }} expenses recorded this month", color=Color(0xFF85899A), fontSize=11.sp)
     }
 }
 
@@ -274,7 +358,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
         Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=back){Icon(Icons.Default.ArrowBack,"Back")};Text(page,fontSize=20.sp,fontWeight=FontWeight.Bold)}
         when(page) {
             "Financial calendar" -> DailySpendingPage(tx)
-            "Bill reminders" -> BillRemindersPage(p)
+            "Bill reminders" -> BillRemindersPage(ctx,p)
             "Currency & exports" -> ExportTools(ctx,p,tx)
             "Settings" -> SettingsPage(ctx,p,dark,onTheme)
         }
@@ -323,7 +407,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable private fun BillRemindersPage(p:android.content.SharedPreferences) {
+@Composable private fun BillRemindersPage(ctx:Context,p:android.content.SharedPreferences) {
     var billName by remember{mutableStateOf("")}
     var selectedDate by remember{mutableStateOf<Long?>(null)}
     var showPicker by remember{mutableStateOf(false)}
@@ -343,8 +427,16 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
             val date=selectedDate
             if(billName.isNotBlank() && date!=null) {
                 val array=JSONArray(p.getString("bill_items","[]") ?: "[]")
-                array.put(JSONObject().put("name",billName.trim()).put("date",date))
+                val id = System.currentTimeMillis()
+                val name = billName.trim()
+                array.put(JSONObject().put("id",id).put("name",name).put("date",date))
                 p.edit().putString("bill_items",array.toString()).apply()
+                scheduleBillReminder(ctx,id,name,date)
+                if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    (ctx as? ComponentActivity)?.let { activity ->
+                        androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8201)
+                    }
+                }
                 billName="";selectedDate=null;refresh++
             }
         },enabled=billName.isNotBlank()&&selectedDate!=null,modifier=Modifier.fillMaxWidth().padding(top=8.dp)) { Icon(Icons.Default.Add,null);Text("  Add bill reminder") }
@@ -364,7 +456,9 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
                             val kept=JSONArray()
                             for(i in 0 until array.length()) {
                                 val obj=array.getJSONObject(i)
-                                if(!(obj.getString("name")==entry.first && obj.getLong("date")==entry.second)) kept.put(obj)
+                                if(obj.getString("name")==entry.first && obj.getLong("date")==entry.second) {
+                                    cancelBillReminder(ctx,obj.optLong("id",entry.second xor entry.first.hashCode().toLong()),entry.first)
+                                } else kept.put(obj)
                             }
                             p.edit().putString("bill_items",kept.toString()).apply();refresh++
                         }) { Icon(Icons.Default.DeleteOutline,"Delete reminder") }
