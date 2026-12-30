@@ -322,6 +322,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable private fun BillRemindersPage(p:android.content.SharedPreferences) {
     var billName by remember{mutableStateOf("")}
     var selectedDate by remember{mutableStateOf<Long?>(null)}
