@@ -210,8 +210,11 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
             Box(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("PocketTrack",fontSize=24.sp,fontWeight=FontWeight.Bold); Text("Your money, made clearer",color=Color.Gray,fontSize=12.sp) }
                     IconButton(onClick={menuOpen=true}) { Icon(Icons.Default.Menu,"Open menu") }
+                    Column(Modifier.weight(1f).padding(start=8.dp)) {
+                        Text("PocketTrack",fontSize=24.sp,fontWeight=FontWeight.Bold)
+                        Text("Your money, made clearer",color=Color.Gray,fontSize=12.sp)
+                    }
                 }
                 when(tab) {
                     0 -> {
@@ -365,12 +368,20 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
 @Composable private fun FeaturePage(ctx:Context,tx:List<Tx>,page:String,dark:Boolean,onTheme:(Boolean)->Unit,back:()->Unit) {
     val p=ctx.getSharedPreferences("pt",0)
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=back){Icon(Icons.Default.ArrowBack,"Back")};Text(page,fontSize=20.sp,fontWeight=FontWeight.Bold)}
-        when(page) {
-            "Financial calendar" -> DailySpendingPage(tx)
-            "Bill reminders" -> BillRemindersPage(ctx,p)
-            "Currency & exports" -> ExportTools(ctx,p,tx)
-            "Settings" -> SettingsPage(ctx,p,dark,onTheme)
+        Row(
+            Modifier.fillMaxWidth().padding(start=4.dp,end=16.dp,top=8.dp,bottom=10.dp),
+            verticalAlignment=Alignment.CenterVertically
+        ) {
+            IconButton(onClick=back){Icon(Icons.Default.ArrowBack,"Back")}
+            Text(page,fontSize=20.sp,fontWeight=FontWeight.Bold,maxLines=1)
+        }
+        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal=16.dp)) {
+            when(page) {
+                "Financial calendar" -> DailySpendingPage(tx)
+                "Bill reminders" -> BillRemindersPage(ctx,p)
+                "Currency & exports" -> ExportTools(ctx,p,tx)
+                "Settings" -> SettingsPage(ctx,p,dark,onTheme)
+            }
         }
     }
 }
@@ -500,7 +511,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
             ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
         }
     }
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Display currency",fontWeight=FontWeight.Bold)
         Row(Modifier.horizontalScroll(rememberScrollState())){listOf("NGN","USD","GBP","EUR","GHS","CAD","ZAR","INR").forEach{code->FilterChip(selected=currency==code,onClick={currency=code;p.edit().putString("display_currency",code).apply()},label={Text(code)},modifier=Modifier.padding(end=4.dp))}}
         Text("Currency is a display preference. Transactions remain stored in their original entered amounts; no exchange conversion is applied.",color=Color.Gray,fontSize=12.sp)
@@ -512,7 +523,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
     var alerts by remember{mutableStateOf(p.getBoolean("budget_alerts",true))}
     var confirmClear by remember{mutableStateOf(false)}
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)p.edit().putBoolean("notification_permission_requested",true).apply()}
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Text("Appearance",fontWeight=FontWeight.Bold)
         Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Dark theme");Text("Use the darker PocketTrack appearance",fontSize=11.sp,color=Color.Gray)};Switch(checked=dark,onCheckedChange=onTheme)}
         Divider()
