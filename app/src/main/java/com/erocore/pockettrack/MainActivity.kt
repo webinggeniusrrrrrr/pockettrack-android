@@ -333,31 +333,31 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
         Triple("Settings", "", Icons.Default.Settings)
     )
     val progress = if (budget > 0) (spent / budget).toFloat().coerceIn(0f, 1f) else 0f
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal=16.dp, vertical=10.dp)
-        .verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal=18.dp, vertical=14.dp)
+        .verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("PocketTrack menu",color=MaterialTheme.colorScheme.onSurface,fontSize=19.sp,fontWeight=FontWeight.Bold)
+                Text("Explore PocketTrack",color=MaterialTheme.colorScheme.onSurface,fontSize=20.sp,fontWeight=FontWeight.Bold)
             }
             IconButton(onClick=onClose){Icon(Icons.Default.Close,"Close menu",tint=Purple)}
         }
         Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.padding(17.dp)) {
                 Text("THIS MONTH",color=Color.LightGray,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                Text(money.format(spent),color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=3.dp))
+                Text(money.format(spent),color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=3.dp))
                 Text("of ${money.format(budget)} budget",color=Color.LightGray,fontSize=12.sp)
                 LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().padding(top=9.dp),color=Purple,trackColor=Color.DarkGray)
             }
         }
         choices.forEach { (name,description,icon) ->
-            Card(onClick={onSelect(name)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(13.dp),
+            Card(onClick={onSelect(name)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),
                 colors=CardDefaults.cardColors(containerColor=Panel)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Icon(icon,null,tint=Purple,modifier=Modifier.size(23.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=15.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Icon(icon,null,tint=Purple,modifier=Modifier.size(27.dp))
                     Column(Modifier.weight(1f).padding(start=12.dp)) {
-                        Text(name,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                        Text(name,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
                     }
-                    Icon(Icons.Default.ChevronRight,null,tint=Color.LightGray)
+                    Icon(Icons.Default.ChevronRight,null,tint=Color.LightGray,modifier=Modifier.size(22.dp))
                 }
             }
         }
@@ -462,11 +462,18 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
             }
         },enabled=billName.isNotBlank()&&selectedDate!=null,modifier=Modifier.fillMaxWidth().padding(top=8.dp)) { Icon(Icons.Default.Add,null);Text("  Add bill reminder") }
         Text("Saved reminders",fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.padding(top=20.dp,bottom=8.dp))
-        if(entries.isEmpty()) Text("No bill reminders yet.",color=Color.Gray,modifier=Modifier.padding(12.dp))
-        else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        if(entries.isEmpty()) {
+            Card(Modifier.fillMaxWidth().padding(top=4.dp),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.NotificationsActive,null,tint=Purple,modifier=Modifier.size(30.dp))
+                    Text("No bill reminders yet",fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=8.dp))
+                    Text("Add a bill above to schedule a reminder.",fontSize=12.sp,color=Color.Gray)
+                }
+            }
+        } else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
             items(entries) { entry ->
-                Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
-                    Row(Modifier.fillMaxWidth().padding(start=14.dp,end=5.dp,top=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Row(Modifier.fillMaxWidth().padding(start=16.dp,end=7.dp,top=12.dp,bottom=12.dp),verticalAlignment=Alignment.CenterVertically) {
                         Icon(Icons.Default.Event,null,tint=Purple)
                         Column(Modifier.weight(1f).padding(start=10.dp)) {
                             Text(entry.first,fontWeight=FontWeight.SemiBold)
