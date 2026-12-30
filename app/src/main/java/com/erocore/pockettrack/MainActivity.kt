@@ -188,6 +188,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
     var transactions by remember { mutableStateOf(readTx(ctx)) }
     var tab by remember { mutableIntStateOf(0) }
     var page by remember { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
     var add by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(prefs.getBoolean("dark_theme",true)) }
     var budgetText by remember { mutableStateOf(prefs.getFloat("budget",50000f).toString()) }
@@ -201,11 +202,12 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
         Scaffold(containerColor=MaterialTheme.colorScheme.background,bottomBar={
             NavigationBar(containerColor=MaterialTheme.colorScheme.surface) {
                 listOf("Overview","Activity","Budget","Reports","Menu").forEachIndexed { i,label ->
-                    NavigationBarItem(selected=tab==i,onClick={tab=i;page=null},icon={Icon(when(i){0->Icons.Default.Home;1->Icons.Default.ReceiptLong;2->Icons.Default.PieChart;3->Icons.Default.BarChart;else->Icons.Default.Menu},label)},label={Text(label)})
+                    NavigationBarItem(selected=if(i==4) menuOpen else tab==i,onClick={if(i==4) menuOpen=!menuOpen else {tab=i;page=null;menuOpen=false}},icon={Icon(when(i){0->Icons.Default.Home;1->Icons.Default.ReceiptLong;2->Icons.Default.PieChart;3->Icons.Default.BarChart;else->Icons.Default.Menu},label)},label={Text(label)})
                 }
             }
         },floatingActionButton={FloatingActionButton(onClick={add=true},containerColor=Purple){Icon(Icons.Default.Add,"Add transaction")}}) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp)) {
+            Box(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("PocketTrack",fontSize=24.sp,fontWeight=FontWeight.Bold); Text("Your money, made clearer",color=Color.Gray,fontSize=12.sp) }
                     IconButton(onClick={dark=!dark;prefs.edit().putBoolean("dark_theme",dark).apply()}) { Icon(Icons.Default.Contrast,"Toggle theme") }
@@ -239,10 +241,28 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
                         Text("Expenses by category",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=16.dp))
                         ExpensePie(transactions.filter{!it.income})
                     }
-                    4 -> if(page==null) MenuHub(transactions,monthSpent,budget){page=it} else FeaturePage(ctx,transactions,page!!,dark,{dark=it;prefs.edit().putBoolean("dark_theme",it).apply()},{page=null})
+                    4 -> Unit
                 }
                 Spacer(Modifier.height(8.dp))
                 AndroidView(factory={c->AdView(c).apply{setAdSize(AdSize.BANNER);adUnitId="ca-app-pub-3940256099942544/6300978111";loadAd(AdRequest.Builder().build())}},modifier=Modifier.fillMaxWidth().height(50.dp))
+            }
+            if(menuOpen) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.28f))) {
+                    Surface(
+                        modifier=Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(.52f),
+                        color=MaterialTheme.colorScheme.surface,
+                        shape=RoundedCornerShape(bottomStart=22.dp,bottomEnd=22.dp),
+                        shadowElevation=12.dp
+                    ) {
+                        MenuHub(transactions,monthSpent,budget,onClose={menuOpen=false},onSelect={selected->menuOpen=false;page=selected;tab=4})
+                    }
+                }
+            }
+            if(tab==4 && page!=null && !menuOpen) {
+                Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
+                    FeaturePage(ctx,transactions,page!!,dark,{dark=it;prefs.edit().putBoolean("dark_theme",it).apply()},{page=null;tab=0})
+                }
+            }
             }
         }
         if(add) AddDialog(close={add=false},save={t->
@@ -301,7 +321,7 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
     }
 }
 
-@Composable private fun MenuHub(tx:List<Tx>,spent:Double,budget:Double,onSelect:(String)->Unit) {
+@Composable private fun MenuHub(tx:List<Tx>,spent:Double,budget:Double,onClose:()->Unit,onSelect:(String)->Unit) {
     val choices = listOf(
         Triple("Financial calendar", "View your daily spending totals", Icons.Default.CalendarMonth),
         Triple("Currency & exports", "Currency preference and CSV backup", Icons.Default.FileDownload),
@@ -309,46 +329,37 @@ private fun notifyBudget(context: Context, spent: Double, budget: Double) {
         Triple("Settings", "Appearance, alerts and app data", Icons.Default.Settings)
     )
     val progress = if (budget > 0) (spent / budget).toFloat().coerceIn(0f, 1f) else 0f
-    Column(Modifier.fillMaxSize().background(Color(0xFFF5F6FA)).padding(horizontal=14.dp, vertical=10.dp),
-        verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).background(Purple.copy(alpha=.13f), RoundedCornerShape(14.dp)), contentAlignment=Alignment.Center) {
-                Icon(Icons.Default.AccountBalanceWallet, null, tint=Purple, modifier=Modifier.size(24.dp))
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal=16.dp, vertical=10.dp)
+        .verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("PocketTrack menu",color=MaterialTheme.colorScheme.onSurface,fontSize=19.sp,fontWeight=FontWeight.Bold)
+                Text("Manage your money",color=Color.Gray,fontSize=12.sp)
             }
-            Column(Modifier.weight(1f).padding(start=12.dp)) {
-                Text("PocketTrack", color=Color(0xFF202238), fontSize=20.sp, fontWeight=FontWeight.Bold)
-                Text("Manage your money", color=Color(0xFF777B8D), fontSize=12.sp)
+            IconButton(onClick=onClose){Icon(Icons.Default.Close,"Close menu",tint=Purple)}
+        }
+        Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Panel)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("THIS MONTH",color=Color.LightGray,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                Text(money.format(spent),color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=3.dp))
+                Text("of ${money.format(budget)} budget",color=Color.LightGray,fontSize=12.sp)
+                LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().padding(top=9.dp),color=Purple,trackColor=Color.DarkGray)
             }
         }
-        Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp),
-            colors=CardDefaults.cardColors(containerColor=Color.White), elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("THIS MONTH", color=Color(0xFF85899A), fontSize=10.sp, fontWeight=FontWeight.Bold)
-                Text(money.format(spent), color=Color(0xFF202238), fontSize=24.sp, fontWeight=FontWeight.Bold, modifier=Modifier.padding(top=4.dp))
-                Text("of ${money.format(budget)} budget", color=Color(0xFF85899A), fontSize=12.sp)
-                LinearProgressIndicator(progress={progress}, modifier=Modifier.fillMaxWidth().padding(top=12.dp),
-                    color=Purple, trackColor=Color(0xFFE9EAF1))
-            }
-        }
-        Text("MENU", color=Color(0xFF85899A), fontSize=11.sp, fontWeight=FontWeight.Bold)
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            choices.forEach { (name, description, icon) ->
-                Card(onClick={onSelect(name)}, modifier=Modifier.fillMaxWidth(), shape=RoundedCornerShape(15.dp),
-                    colors=CardDefaults.cardColors(containerColor=Color.White), elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=13.dp), verticalAlignment=Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).background(Color(0xFFF0EEFF), RoundedCornerShape(12.dp)), contentAlignment=Alignment.Center) {
-                            Icon(icon, null, tint=Purple, modifier=Modifier.size(21.dp))
-                        }
-                        Column(Modifier.weight(1f).padding(start=12.dp)) {
-                            Text(name, color=Color(0xFF24263A), fontWeight=FontWeight.SemiBold, fontSize=14.sp)
-                            Text(description, color=Color(0xFF85899A), fontSize=11.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, null, tint=Color(0xFF9A9EAD))
+        choices.forEach { (name,description,icon) ->
+            Card(onClick={onSelect(name)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(13.dp),
+                colors=CardDefaults.cardColors(containerColor=Panel)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Icon(icon,null,tint=Purple,modifier=Modifier.size(23.dp))
+                    Column(Modifier.weight(1f).padding(start=12.dp)) {
+                        Text(name,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                        Text(description,color=Color.LightGray,fontSize=10.sp)
                     }
+                    Icon(Icons.Default.ChevronRight,null,tint=Color.LightGray)
                 }
             }
         }
-        Text("${tx.count { !it.income && currentMonth(it.date) }} expenses recorded this month", color=Color(0xFF85899A), fontSize=11.sp)
+        Text("${tx.count { !it.income && currentMonth(it.date) }} expenses recorded this month",color=Color.Gray,fontSize=10.sp)
     }
 }
 
